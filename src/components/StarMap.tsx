@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { useGameStore } from '../store/useGameStore';
 import { PLANETS, getPlanet } from '../data/planets';
-import type { Planet } from '../types/game';
+import { WORMHOLES } from '../data/wormholes';
+import type { Planet, Wormhole } from '../types/game';
 
 interface Star {
   x: number;
@@ -35,10 +36,13 @@ export default function StarMap() {
   const animationRef = useRef<number>(0);
   const timeRef = useRef<number>(0);
   const hoveredPlanetRef = useRef<string | null>(null);
+  const hoveredWormholeRef = useRef<string | null>(null);
 
   const currentPlanetId = useGameStore((s) => s.currentPlanetId);
   const travelState = useGameStore((s) => s.travelState);
+  const wormholeTravelState = useGameStore((s) => s.wormholeTravelState);
   const startTravel = useGameStore((s) => s.startTravel);
+  const openWormholeConfirm = useGameStore((s) => s.openWormholeConfirm);
 
   useEffect(() => {
     starsRef.current = Array.from({ length: STAR_COUNT }, () => ({
@@ -114,6 +118,169 @@ export default function StarMap() {
         }
       }
       ctx.setLineDash([]);
+    };
+
+    const WORMHOLE_RADIUS = 22;
+    const WORMHOLE_GLOW = 40;
+
+    const isWormholeAccessible = (wormhole: Wormhole): boolean => {
+      return (
+        wormhole.fromPlanetId === currentPlanetId ||
+        wormhole.toPlanetId === currentPlanetId
+      );
+    };
+
+    const drawWormhole = (wormhole: Wormhole, time: number, isHovered: boolean) => {
+      const pos = toCanvasCoord(wormhole.midX, wormhole.midY);
+      const accessible = isWormholeAccessible(wormhole);
+      const baseRadius = WORMHOLE_RADIUS * (isHovered ? 1.2 : 1);
+      const pulseScale = 1 + Math.sin(time * 0.003) * 0.1;
+      const radius = baseRadius * pulseScale;
+
+      const glowRadius = WORMHOLE_GLOW + Math.sin(time * 0.004) * 8;
+      const outerGlow = ctx.createRadialGradient(
+        pos.x,
+        pos.y,
+        radius * 0.3,
+        pos.x,
+        pos.y,
+        radius + glowRadius
+      );
+      if (accessible) {
+        outerGlow.addColorStop(0, 'rgba(139, 92, 246, 0.7)');
+        outerGlow.addColorStop(0.3, 'rgba(139, 92, 246, 0.3)');
+        outerGlow.addColorStop(0.6, 'rgba(59, 130, 246, 0.1)');
+        outerGlow.addColorStop(1, 'rgba(139, 92, 246, 0)');
+      } else {
+        outerGlow.addColorStop(0, 'rgba(100, 116, 139, 0.4)');
+        outerGlow.addColorStop(0.5, 'rgba(100, 116, 139, 0.1)');
+        outerGlow.addColorStop(1, 'rgba(100, 116, 139, 0)');
+      }
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, radius + glowRadius, 0, Math.PI * 2);
+      ctx.fillStyle = outerGlow;
+      ctx.fill();
+
+      const spiralCount = 3;
+      const spiralArms = 4;
+      for (let arm = 0; arm < spiralArms; arm++) {
+        const armAngle = (arm / spiralArms) * Math.PI * 2 + time * 0.0015;
+        ctx.beginPath();
+        for (let i = 0; i <= 100; i++) {
+          const t = i / 100;
+          const r = radius * t;
+          const angle = armAngle + t * spiralCount * Math.PI * 2;
+          const x = pos.x + Math.cos(angle) * r;
+          const y = pos.y + Math.sin(angle) * r;
+          if (i === 0) {
+            ctx.moveTo(x, y);
+          } else {
+            ctx.lineTo(x, y);
+          }
+        }
+        if (accessible) {
+          ctx.strokeStyle = `rgba(167, 139, 250, ${0.4 + Math.sin(time * 0.005 + arm) * 0.2})`;
+        } else {
+          ctx.strokeStyle = `rgba(148, 163, 184, 0.25)`;
+        }
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
+
+      const centerGrad = ctx.createRadialGradient(
+        pos.x,
+        pos.y,
+        0,
+        pos.x,
+        pos.y,
+        radius * 0.6
+      );
+      if (accessible) {
+        centerGrad.addColorStop(0, '#1e1b4b');
+        centerGrad.addColorStop(0.5, '#312e81');
+        centerGrad.addColorStop(1, 'rgba(79, 70, 229, 0.3)');
+      } else {
+        centerGrad.addColorStop(0, '#1e293b');
+        centerGrad.addColorStop(0.5, '#334155');
+        centerGrad.addColorStop(1, 'rgba(71, 85, 105, 0.3)');
+      }
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, radius * 0.6, 0, Math.PI * 2);
+      ctx.fillStyle = centerGrad;
+      ctx.fill();
+
+      ctx.beginPath();
+      ctx.arc(pos.x, pos.y, radius * 0.25, 0, Math.PI * 2);
+      if (accessible) {
+        ctx.fillStyle = '#0f0a1f';
+      } else {
+        ctx.fillStyle = '#0f172a';
+      }
+      ctx.fill();
+
+      if (accessible) {
+        const ringCount = 2;
+        for (let ring = 0; ring < ringCount; ring++) {
+          const ringRadius = radius * (0.4 + ring * 0.35);
+          const ringOffset = time * 0.002 * (ring % 2 === 0 ? 1 : -1);
+          ctx.beginPath();
+          ctx.ellipse(
+            pos.x,
+            pos.y,
+            ringRadius,
+            ringRadius * 0.3,
+            ringOffset,
+            0,
+            Math.PI * 2
+          );
+          ctx.strokeStyle = `rgba(196, 181, 253, ${0.3 + ring * 0.1})`;
+          ctx.lineWidth = 1.5;
+          ctx.stroke();
+        }
+      }
+
+      if (accessible && isHovered) {
+        ctx.font = 'bold 11px system-ui, -apple-system, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        const textY = pos.y + radius + 10;
+        ctx.fillStyle = 'rgba(15, 23, 42, 0.7)';
+        ctx.fillText('不稳定虫洞', pos.x + 1, textY + 1);
+        ctx.fillStyle = '#a78bfa';
+        ctx.fillText('不稳定虫洞', pos.x, textY);
+      }
+    };
+
+    const drawWormholeRoute = (wormhole: Wormhole, time: number) => {
+      const from = toCanvasCoord(
+        wormhole.fromPlanetId === currentPlanetId
+          ? PLANETS.find((p) => p.id === wormhole.fromPlanetId)!.x
+          : PLANETS.find((p) => p.id === wormhole.toPlanetId)!.x,
+        wormhole.fromPlanetId === currentPlanetId
+          ? PLANETS.find((p) => p.id === wormhole.fromPlanetId)!.y
+          : PLANETS.find((p) => p.id === wormhole.toPlanetId)!.y
+      );
+      const mid = toCanvasCoord(wormhole.midX, wormhole.midY);
+
+      ctx.beginPath();
+      ctx.moveTo(from.x, from.y);
+      ctx.quadraticCurveTo(mid.x, mid.y - 30, mid.x, mid.y);
+      ctx.setLineDash([4, 8]);
+      ctx.strokeStyle = 'rgba(139, 92, 246, 0.4)';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const flowOffset = (time * 0.05) % 20;
+      for (let i = 0; i < 5; i++) {
+        const t = ((i * 20 + flowOffset) % 100) / 100;
+        const x = from.x + (mid.x - from.x) * t;
+        const y = from.y + (mid.y - from.y - 30) * t + Math.sin(t * Math.PI) * 10;
+        ctx.beginPath();
+        ctx.arc(x, y, 2, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(167, 139, 250, ${0.6 - t * 0.4})`;
+        ctx.fill();
+      }
     };
 
     const drawPlanet = (planet: Planet, time: number, isCurrent: boolean, isHovered: boolean) => {
@@ -320,6 +487,12 @@ export default function StarMap() {
       drawStars(now);
       drawRoutes();
 
+      for (const wormhole of WORMHOLES) {
+        if (isWormholeAccessible(wormhole)) {
+          drawWormholeRoute(wormhole, now);
+        }
+      }
+
       if (travelState) {
         drawTravelRoute(travelState.progress);
       }
@@ -328,6 +501,11 @@ export default function StarMap() {
         const isCurrent = planet.id === currentPlanetId;
         const isHovered = hoveredPlanetRef.current === planet.id;
         drawPlanet(planet, now, isCurrent, isHovered);
+      }
+
+      for (const wormhole of WORMHOLES) {
+        const isHovered = hoveredWormholeRef.current === wormhole.id;
+        drawWormhole(wormhole, now, isHovered);
       }
 
       if (travelState) {
@@ -346,10 +524,20 @@ export default function StarMap() {
     animationRef.current = requestAnimationFrame(loop);
 
     const handleClick = (e: MouseEvent) => {
-      if (travelState?.isTraveling) return;
+      if (travelState?.isTraveling || wormholeTravelState) return;
       const rect = canvas.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
+
+      for (const wormhole of WORMHOLES) {
+        if (!isWormholeAccessible(wormhole)) continue;
+        const pos = toCanvasCoord(wormhole.midX, wormhole.midY);
+        const dist = Math.sqrt((cx - pos.x) ** 2 + (cy - pos.y) ** 2);
+        if (dist <= WORMHOLE_RADIUS + 10) {
+          openWormholeConfirm(wormhole.id);
+          return;
+        }
+      }
 
       for (const planet of PLANETS) {
         if (planet.id === currentPlanetId) continue;
@@ -366,20 +554,34 @@ export default function StarMap() {
       const rect = canvas.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
-      let found: string | null = null;
+      let foundPlanet: string | null = null;
+      let foundWormhole: string | null = null;
 
-      for (const planet of PLANETS) {
-        if (planet.id === currentPlanetId) continue;
-        const pos = toCanvasCoord(planet.x, planet.y);
+      for (const wormhole of WORMHOLES) {
+        if (!isWormholeAccessible(wormhole)) continue;
+        const pos = toCanvasCoord(wormhole.midX, wormhole.midY);
         const dist = Math.sqrt((cx - pos.x) ** 2 + (cy - pos.y) ** 2);
-        if (dist <= PLANET_RADIUS + 8) {
-          found = planet.id;
+        if (dist <= WORMHOLE_RADIUS + 10) {
+          foundWormhole = wormhole.id;
           break;
         }
       }
 
-      hoveredPlanetRef.current = found;
-      canvas.style.cursor = found ? 'pointer' : 'default';
+      if (!foundWormhole) {
+        for (const planet of PLANETS) {
+          if (planet.id === currentPlanetId) continue;
+          const pos = toCanvasCoord(planet.x, planet.y);
+          const dist = Math.sqrt((cx - pos.x) ** 2 + (cy - pos.y) ** 2);
+          if (dist <= PLANET_RADIUS + 8) {
+            foundPlanet = planet.id;
+            break;
+          }
+        }
+      }
+
+      hoveredPlanetRef.current = foundPlanet;
+      hoveredWormholeRef.current = foundWormhole;
+      canvas.style.cursor = foundPlanet || foundWormhole ? 'pointer' : 'default';
     };
 
     canvas.addEventListener('click', handleClick);
@@ -391,13 +593,13 @@ export default function StarMap() {
       canvas.removeEventListener('click', handleClick);
       canvas.removeEventListener('mousemove', handleMove);
     };
-  }, [currentPlanetId, travelState, startTravel]);
+  }, [currentPlanetId, travelState, wormholeTravelState, startTravel, openWormholeConfirm]);
 
   return (
     <div ref={containerRef} className="relative h-full w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
       <canvas ref={canvasRef} className="block h-full w-full" />
       <div className="pointer-events-none absolute left-4 top-4 text-xs text-slate-500">
-        点击星球以出发
+        点击星球以出发 · 紫色漩涡为虫洞入口
       </div>
     </div>
   );

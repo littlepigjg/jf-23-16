@@ -1,6 +1,13 @@
 import { create } from 'zustand';
-import type { GameState, CargoItem, QuestState, BattleState, QuestStatus } from '../types/game';
+import type {
+  GameState,
+  CargoItem,
+  QuestState,
+  BattleState,
+  QuestStatus,
+} from '../types/game';
 import { PLANETS, getDistance } from '../data/planets';
+import { WORMHOLES, rollWormholeResult } from '../data/wormholes';
 import { QUESTS, getQuest } from '../data/quests';
 import {
   SHIELD_UPGRADES,
@@ -46,6 +53,12 @@ export interface GameStore extends GameState {
 
   triggerEvent: () => void;
   resolveEventChoice: (choiceId: string) => string;
+
+  openWormholeConfirm: (wormholeId: string) => void;
+  closeWormholeConfirm: () => void;
+  startWormholeTravel: (wormholeId: string) => void;
+  updateWormholeTravel: (dt: number) => void;
+  closeWormholeResult: () => void;
 
   completeQuest: (questId: string) => void;
   claimQuest: (questId: string) => boolean;
@@ -96,6 +109,9 @@ const createInitialState = (): GameState => {
     travelState: null,
     battleState: null,
     eventState: null,
+    wormholeConfirmState: null,
+    wormholeTravelState: null,
+    wormholeResultState: null,
     currentView: 'starmap',
   };
 };
@@ -499,6 +515,110 @@ export const useGameStore = create<GameStore>((set, get) => ({
     return choice.result.message;
   },
 
+  openWormholeConfirm: (wormholeId) => {
+    const state = get();
+    if (state.travelState?.isTraveling || state.wormholeTravelState) return;
+    const wormhole = WORMHOLES.find((w) => w.id === wormholeId);
+    if (!wormhole) return;
+    if (
+      wormhole.fromPlanetId !== state.currentPlanetId &&
+      wormhole.toPlanetId !== state.currentPlanetId
+    ) {
+      return;
+    }
+    set({ wormholeConfirmState: { wormholeId } });
+  },
+
+  closeWormholeConfirm: () => {
+    set({ wormholeConfirmState: null });
+  },
+
+  startWormholeTravel: (wormholeId) => {
+    const state = get();
+    if (state.travelState?.isTraveling || state.wormholeTravelState) return;
+    const wormhole = WORMHOLES.find((w) => w.id === wormholeId);
+    if (!wormhole) return;
+
+    set({
+      wormholeConfirmState: null,
+      wormholeTravelState: {
+        wormholeId,
+        progress: 0,
+        duration: 1500,
+      },
+      currentView: 'starmap',
+    });
+  },
+
+  updateWormholeTravel: (dt) => {
+    const state = get();
+    if (!state.wormholeTravelState) return;
+
+    const newProgress = state.wormholeTravelState.progress + dt * 1000;
+    if (newProgress >= state.wormholeTravelState.duration) {
+      const wormhole = WORMHOLES.find(
+        (w) => w.id === state.wormholeTravelState!.wormholeId
+      );
+      if (!wormhole) {
+        set({ wormholeTravelState: null });
+        return;
+      }
+
+      const result = rollWormholeResult(wormhole, state.currentPlanetId);
+
+      const destPlanet = PLANETS.find((p) => p.id === result.actualPlanetId);
+      const dist = destPlanet ? getDistance(
+        PLANETS.find((p) => p.id === state.currentPlanetId)!,
+        destPlanet
+      ) : 0.5;
+
+      const { market, planetPrices } = MarketService.advanceOnTravel(
+        state.marketState,
+        state.planetPrices,
+        result.actualPlanetId,
+        dist
+      );
+
+      let currentShield = state.ship.currentShield;
+      if (result.shieldDamage) {
+        currentShield = Math.max(0, currentShield - result.shieldDamage);
+      }
+
+      const stats = {
+        ...state.statistics,
+        distanceTraveled: state.statistics.distanceTraveled + dist,
+      };
+
+      set({
+        wormholeTravelState: null,
+        wormholeResultState: {
+          result,
+          wormholeId: wormhole.id,
+        },
+        currentPlanetId: result.actualPlanetId,
+        marketState: market,
+        planetPrices,
+        ship: { ...state.ship, currentShield },
+        statistics: stats,
+      });
+
+      const store = get() as GameStore;
+      store.updateQuestProgress('visit', 1, undefined, result.actualPlanetId);
+      store.saveGame();
+    } else {
+      set({
+        wormholeTravelState: {
+          ...state.wormholeTravelState,
+          progress: newProgress,
+        },
+      });
+    }
+  },
+
+  closeWormholeResult: () => {
+    set({ wormholeResultState: null });
+  },
+
   updateQuestProgress: (type, amount = 1, goodId, planetId) => {
     const state = get();
     const newQuests = state.quests.map((qs) => {
@@ -520,7 +640,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
     set({ quests: newQuests });
   },
 
-  completeQuest: (_questId) => {
+  completeQuest: () => {
     // legacy helper
   },
 

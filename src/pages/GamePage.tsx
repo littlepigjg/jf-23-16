@@ -8,9 +8,9 @@ import StarMap from '../components/StarMap';
 import TradePanel from '../components/TradePanel';
 import UpgradePanel from '../components/UpgradePanel';
 import QuestPanel from '../components/QuestPanel';
+import WormholeModal from '../components/WormholeModal';
 import { rollTravelEvent } from '../utils/travelEngine';
 import { createInitialBattleState } from '../utils/battleEngine';
-import type { GameState } from '../types/game';
 import { NAV_ITEMS } from '../data/navigation';
 
 export default function GamePage() {
@@ -21,6 +21,9 @@ export default function GamePage() {
     setView,
     travelState,
     updateTravel,
+    updateWormholeTravel,
+    wormholeConfirmState,
+    wormholeResultState,
     battleState,
     setBattleState,
     completeBattle,
@@ -37,21 +40,23 @@ export default function GamePage() {
   const travelEventFiredRef = useRef<boolean>(false);
   const lastTravelRef = useRef<{ from: string; to: string } | null>(null);
 
-  if (!currentPlanetId) {
-    navigate('/');
-    return null;
-  }
+  useEffect(() => {
+    if (!currentPlanetId) {
+      navigate('/');
+    }
+  }, [currentPlanetId, navigate]);
 
   useEffect(() => {
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - lastTimeRef.current) / 1000);
       lastTimeRef.current = now;
       updateTravel(dt);
+      updateWormholeTravel(dt);
       rafRef.current = requestAnimationFrame(loop);
     };
     rafRef.current = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(rafRef.current);
-  }, [updateTravel]);
+  }, [updateTravel, updateWormholeTravel]);
 
   useEffect(() => {
     const isTraveling = !!travelState?.isTraveling;
@@ -157,6 +162,10 @@ export default function GamePage() {
             onFinish={completeBattle}
           />
         </div>
+      )}
+
+      {(wormholeConfirmState || wormholeResultState) && (
+        <WormholeModal />
       )}
     </div>
   );

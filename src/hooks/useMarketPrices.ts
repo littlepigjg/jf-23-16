@@ -8,7 +8,6 @@ import {
   getTicksForOffline,
   computePrice,
 } from '../utils/priceEngine';
-import { PLANETS } from '../data/planets';
 import type { GameState } from '../types/game';
 
 export interface UseMarketPricesResult {

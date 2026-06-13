@@ -142,6 +142,37 @@ export interface Statistics {
   distanceTraveled: number;
 }
 
+export interface Wormhole {
+  id: string;
+  fromPlanetId: string;
+  toPlanetId: string;
+  instability: number;
+  midX: number;
+  midY: number;
+}
+
+export interface WormholeResult {
+  type: 'success' | 'misplaced' | 'turbulence';
+  actualPlanetId: string;
+  shieldDamage?: number;
+  message: string;
+}
+
+export interface WormholeConfirmState {
+  wormholeId: string;
+}
+
+export interface WormholeTravelState {
+  wormholeId: string;
+  progress: number;
+  duration: number;
+}
+
+export interface WormholeResultState {
+  result: WormholeResult;
+  wormholeId: string;
+}
+
 export interface GameState {
   credits: number;
   currentPlanetId: string;
@@ -154,5 +185,8 @@ export interface GameState {
   travelState: TravelState | null;
   battleState: BattleState | null;
   eventState: GameEvent | null;
+  wormholeConfirmState: WormholeConfirmState | null;
+  wormholeTravelState: WormholeTravelState | null;
+  wormholeResultState: WormholeResultState | null;
   currentView: 'starmap' | 'trade' | 'upgrade' | 'quests';
 }

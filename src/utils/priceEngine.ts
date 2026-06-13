@@ -70,7 +70,7 @@ export const createInitialMarketState = (
 const tickTrend = (trend: GoodTrend): GoodTrend => {
   const shock = (Math.random() - 0.5) * 0.06;
   let momentum = clamp(trend.momentum * 0.88 + shock, -0.08, 0.08);
-  let value = clamp(trend.value + momentum, -1, 1);
+  const value = clamp(trend.value + momentum, -1, 1);
   if (Math.abs(value) > 0.95) momentum *= -0.5;
   return { value, momentum };
 };
