@@ -518,6 +518,7 @@ export const useGameStore = create<GameStore>((set, get) => ({
   openWormholeConfirm: (wormholeId) => {
     const state = get();
     if (state.travelState?.isTraveling || state.wormholeTravelState) return;
+    if (state.wormholeConfirmState || state.wormholeResultState) return;
     const wormhole = WORMHOLES.find((w) => w.id === wormholeId);
     if (!wormhole) return;
     if (

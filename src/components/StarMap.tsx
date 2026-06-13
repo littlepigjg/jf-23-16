@@ -41,6 +41,8 @@ export default function StarMap() {
   const currentPlanetId = useGameStore((s) => s.currentPlanetId);
   const travelState = useGameStore((s) => s.travelState);
   const wormholeTravelState = useGameStore((s) => s.wormholeTravelState);
+  const wormholeConfirmState = useGameStore((s) => s.wormholeConfirmState);
+  const wormholeResultState = useGameStore((s) => s.wormholeResultState);
   const startTravel = useGameStore((s) => s.startTravel);
   const openWormholeConfirm = useGameStore((s) => s.openWormholeConfirm);
 
@@ -525,6 +527,7 @@ export default function StarMap() {
 
     const handleClick = (e: MouseEvent) => {
       if (travelState?.isTraveling || wormholeTravelState) return;
+      if (wormholeConfirmState || wormholeResultState) return;
       const rect = canvas.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
@@ -551,6 +554,12 @@ export default function StarMap() {
     };
 
     const handleMove = (e: MouseEvent) => {
+      if (wormholeConfirmState || wormholeResultState) {
+        hoveredPlanetRef.current = null;
+        hoveredWormholeRef.current = null;
+        canvas.style.cursor = 'default';
+        return;
+      }
       const rect = canvas.getBoundingClientRect();
       const cx = e.clientX - rect.left;
       const cy = e.clientY - rect.top;
@@ -593,7 +602,7 @@ export default function StarMap() {
       canvas.removeEventListener('click', handleClick);
       canvas.removeEventListener('mousemove', handleMove);
     };
-  }, [currentPlanetId, travelState, wormholeTravelState, startTravel, openWormholeConfirm]);
+  }, [currentPlanetId, travelState, wormholeTravelState, wormholeConfirmState, wormholeResultState, startTravel, openWormholeConfirm]);
 
   return (
     <div ref={containerRef} className="relative h-full w-full overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
